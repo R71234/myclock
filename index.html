@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Year Progress Tracker</title>
+    <style>
+        :root {
+            --bg-color: #0d1117;
+            --card-bg: #161b22;
+            --text-main: #c9d1d9;
+            --text-sub: #8b949e;
+            --accent: #238636;
+            --highlight: #58a6ff;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 40px 30px;
+            border-radius: 20px;
+            border: 1px solid #30363d;
+            text-align: center;
+            width: 320px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        /* 1. 日付・曜日 */
+        .current-date {
+            font-size: 1.2rem;
+            color: var(--text-sub);
+            margin-bottom: 5px;
+        }
+
+        /* 2. 時刻 */
+        .current-time {
+            font-size: 3.2rem;
+            font-weight: bold;
+            color: var(--highlight);
+            margin-bottom: 25px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 3. 日数カウント */
+        .day-progress {
+            font-size: 1.3rem;
+            margin-bottom: 10px;
+            color: var(--text-main);
+        }
+        .day-highlight {
+            color: #f0883e;
+            font-weight: bold;
+        }
+
+        /* 4. パーセント表示 */
+        .percent-display {
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+
+        /* 5. グラフ表示エリア */
+        .chart-container {
+            height: 200px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+
+        /* 円グラフ */
+        .progress-ring { transform: rotate(-90deg); }
+        .progress-ring__circle {
+            transition: stroke-dashoffset 0.35s;
+            transform-origin: 50% 50%;
+        }
+
+        /* 帯グラフ */
+        .bar-wrapper {
+            width: 100%;
+            display: none; 
+        }
+        .bar-bg {
+            background: #30363d;
+            height: 28px;
+            border-radius: 14px;
+            overflow: hidden;
+            width: 100%;
+        }
+        .bar-fill {
+            background: var(--accent);
+            height: 100%;
+            width: 0%;
+            transition: width 0.5s ease;
+        }
+
+        /* 6. スイッチ (一番下) */
+        .switch-container {
+            padding-top: 20px;
+            border-top: 1px solid #30363d;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            font-size: 0.85rem;
+            color: var(--text-sub);
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 50px;
+            height: 24px;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #30363d;
+            transition: .4s;
+            border-radius: 24px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 18px; width: 18px;
+            left: 3px; bottom: 3px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--accent); }
+        input:checked + .slider:before { transform: translateX(26px); }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div id="current-date" class="current-date">0000年00月00日(曜)</div>
+
+    <div id="current-time" class="current-time">00:00:00</div>
+
+    <div class="day-progress">
+        <span id="days-done" class="day-highlight">0</span> / <span id="year-days-total">365</span> 日
+    </div>
+
+    <div class="percent-display">
+        <span id="percent-val">0</span>%
+    </div>
+
+    <div class="chart-container">
+        <svg id="circle-chart" class="progress-ring" width="180" height="180">
+            <circle stroke="#30363d" stroke-width="12" fill="transparent" r="80" cx="90" cy="90"/>
+            <circle id="progress-circle" class="progress-ring__circle" stroke="#238636" stroke-width="12" stroke-linecap="round" fill="transparent" r="80" cx="90" cy="90"/>
+        </svg>
+
+        <div id="bar-chart" class="bar-wrapper">
+            <div class="bar-bg">
+                <div id="bar-fill" class="bar-fill"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="switch-container">
+        <span>帯</span>
+        <label class="switch">
+            <input type="checkbox" id="view-switch" checked>
+            <span class="slider"></span>
+        </label>
+        <span>円</span>
+    </div>
+</div>
+
+<script>
+    const circle = document.getElementById('progress-circle');
+    const circumference = 80 * 2 * Math.PI;
+
+    circle.style.strokeDasharray = `${circumference} ${circumference}`;
+
+    function update() {
+        const now = new Date();
+        const year = now.getFullYear();
+        
+        // 1. 日付・曜日の更新
+        const weekDays = ['日', '月', '火', '水', '木', '金', '土'];
+        const dateStr = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日' + '(' + weekDays[now.getDay()] + ')';
+        document.getElementById('current-date').textContent = dateStr;
+
+        // 2. 時刻の更新
+        document.getElementById('current-time').textContent = now.toLocaleTimeString('ja-JP');
+
+        // 3. 日数の更新
+        const start = new Date(year, 0, 1);
+        const diff = now - start;
+        const oneDay = 1000 * 60 * 60 * 24;
+        const dayCount = Math.floor(diff / oneDay) + 1;
+        const isLeap = (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+        const totalDays = isLeap ? 366 : 365;
+
+        document.getElementById('days-done').textContent = dayCount;
+        document.getElementById('year-days-total').textContent = totalDays;
+
+        // 4. パーセントの更新
+        const percent = ((dayCount / totalDays) * 100).toFixed(2);
+        document.getElementById('percent-val').textContent = percent;
+        
+        // 5. グラフの更新
+        circle.style.strokeDashoffset = circumference - (percent / 100 * circumference);
+        document.getElementById('bar-fill').style.width = percent + '%';
+    }
+
+    // スイッチの切り替え
+    document.getElementById('view-switch').addEventListener('change', function(e) {
+        const isCircle = e.target.checked;
+        document.getElementById('circle-chart').style.display = isCircle ? 'block' : 'none';
+        document.getElementById('bar-chart').style.display = isCircle ? 'none' : 'block';
+    });
+
+    setInterval(update, 1000);
+    update();
+</script>
+
+</body>
+</html>
